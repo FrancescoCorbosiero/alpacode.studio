@@ -1,280 +1,457 @@
-// @codekit-prepend "/vendor/hammer-2.0.8.js";
+/**
+ * Modern JavaScript Structure - ES6+ Modules
+ * Replace functions.js with this modular approach
+ */
 
-$( document ).ready(function() {
+// ============================================
+// Constants & Configuration
+// ============================================
+const CONFIG = {
+  scrollCooldown: 800,
+  animationDuration: 400,
+  dedupTimeout: 2500,
+  swipeDirection: Hammer.DIRECTION_VERTICAL
+};
 
-  // DOMMouseScroll included for firefox support
-  var canScroll = true,
-      scrollController = null;
-  $(this).on('mousewheel DOMMouseScroll', function(e){
+const SELECTORS = {
+  outerNav: '.outer-nav',
+  sideNav: '.side-nav',
+  mainContent: '.main-content',
+  section: '.section',
+  headerCta: '.header--cta',
+  perspective: '.perspective',
+  slider: '.slider',
+  sliderItem: '.slider--item',
+  workRequestInput: '.work-request--information input'
+};
 
-    if (!($('.outer-nav').hasClass('is-vis'))) {
+// ============================================
+// Utility Functions
+// ============================================
+const Utils = {
+  debounce(func, wait) {
+    let timeout;
+    return function executedFunction(...args) {
+      const later = () => {
+        clearTimeout(timeout);
+        func(...args);
+      };
+      clearTimeout(timeout);
+      timeout = setTimeout(later, wait);
+    };
+  },
 
-      e.preventDefault();
-
-      var delta = (e.originalEvent.wheelDelta) ? -e.originalEvent.wheelDelta : e.originalEvent.detail * 20;
-
-      if (delta > 50 && canScroll) {
-        canScroll = false;
-        clearTimeout(scrollController);
-        scrollController = setTimeout(function(){
-          canScroll = true;
-        }, 800);
-        updateHelper(1);
+  throttle(func, limit) {
+    let inThrottle;
+    return function(...args) {
+      if (!inThrottle) {
+        func.apply(this, args);
+        inThrottle = true;
+        setTimeout(() => inThrottle = false, limit);
       }
-      else if (delta < -50 && canScroll) {
-        canScroll = false;
-        clearTimeout(scrollController);
-        scrollController = setTimeout(function(){
-          canScroll = true;
-        }, 800);
-        updateHelper(-1);
-      }
+    };
+  }
+};
 
-    }
-
-  });
-
-  $('.side-nav li, .outer-nav li').click(function(){
-
-    if (!($(this).hasClass('is-active'))) {
-
-      var $this = $(this),
-          curActive = $this.parent().find('.is-active'),
-          curPos = $this.parent().children().index(curActive),
-          nextPos = $this.parent().children().index($this),
-          lastItem = $(this).parent().children().length - 1;
-
-      updateNavs(nextPos);
-      updateContent(curPos, nextPos, lastItem);
-
-    }
-
-  });
-
-  $('.cta').click(function(){
-
-    var curActive = $('.side-nav').find('.is-active'),
-        curPos = $('.side-nav').children().index(curActive),
-        lastItem = $('.side-nav').children().length - 1,
-        nextPos = lastItem;
-
-    updateNavs(lastItem);
-    updateContent(curPos, nextPos, lastItem);
-
-  });
-
-  // swipe support for touch devices
-  var targetElement = document.getElementById('viewport'),
-      mc = new Hammer(targetElement);
-  mc.get('swipe').set({ direction: Hammer.DIRECTION_VERTICAL });
-  mc.on('swipeup swipedown', function(e) {
-
-    updateHelper(e);
-
-  });
-
-  $(document).keyup(function(e){
-
-    if (!($('.outer-nav').hasClass('is-vis'))) {
-      e.preventDefault();
-      updateHelper(e);
-    }
-
-  });
-
-  // determine scroll, swipe, and arrow key direction
-  function updateHelper(param) {
-
-    var curActive = $('.side-nav').find('.is-active'),
-        curPos = $('.side-nav').children().index(curActive),
-        lastItem = $('.side-nav').children().length - 1,
-        nextPos = 0;
-
-    if (param.type === "swipeup" || param.keyCode === 40 || param > 0) {
-      if (curPos !== lastItem) {
-        nextPos = curPos + 1;
-        updateNavs(nextPos);
-        updateContent(curPos, nextPos, lastItem);
-      }
-      else {
-        updateNavs(nextPos);
-        updateContent(curPos, nextPos, lastItem);
-      }
-    }
-    else if (param.type === "swipedown" || param.keyCode === 38 || param < 0){
-      if (curPos !== 0){
-        nextPos = curPos - 1;
-        updateNavs(nextPos);
-        updateContent(curPos, nextPos, lastItem);
-      }
-      else {
-        nextPos = lastItem;
-        updateNavs(nextPos);
-        updateContent(curPos, nextPos, lastItem);
-      }
-    }
-
+// ============================================
+// Navigation Manager
+// ============================================
+class NavigationManager {
+  constructor() {
+    this.canScroll = true;
+    this.scrollController = null;
+    this.init();
   }
 
-  // sync side and outer navigations
-  function updateNavs(nextPos) {
-
-    $('.side-nav, .outer-nav').children().removeClass('is-active');
-    $('.side-nav').children().eq(nextPos).addClass('is-active');
-    $('.outer-nav').children().eq(nextPos).addClass('is-active');
-
+  init() {
+    this.bindEvents();
+    this.setupHammer();
   }
 
-  // update main content area
-  function updateContent(curPos, nextPos, lastItem) {
+  bindEvents() {
+    // Mouse wheel with modern passive listeners
+    document.addEventListener('wheel', 
+      this.handleWheel.bind(this), 
+      { passive: false }
+    );
 
-    $('.main-content').children().removeClass('section--is-active');
-    $('.main-content').children().eq(nextPos).addClass('section--is-active');
-    $('.main-content .section').children().removeClass('section--next section--prev');
+    // Keyboard navigation
+    document.addEventListener('keyup', 
+      this.handleKeyboard.bind(this)
+    );
 
-    if (curPos === lastItem && nextPos === 0 || curPos === 0 && nextPos === lastItem) {
-      $('.main-content .section').children().removeClass('section--next section--prev');
+    // Side nav clicks
+    document.querySelectorAll(`${SELECTORS.sideNav} li, ${SELECTORS.outerNav} li`)
+      .forEach(item => {
+        item.addEventListener('click', this.handleNavClick.bind(this));
+      });
+
+    // CTA button
+    document.querySelector('.cta')?.addEventListener('click', 
+      this.navigateToHire.bind(this)
+    );
+  }
+
+  setupHammer() {
+    const viewport = document.getElementById('viewport');
+    if (!viewport) return;
+
+    const mc = new Hammer(viewport);
+    mc.get('swipe').set({ direction: CONFIG.swipeDirection });
+    mc.on('swipeup swipedown', this.handleSwipe.bind(this));
+  }
+
+  handleWheel(e) {
+    const outerNav = document.querySelector(SELECTORS.outerNav);
+    if (outerNav?.classList.contains('is-vis')) return;
+
+    e.preventDefault();
+
+    const delta = e.deltaY;
+
+    if (Math.abs(delta) > 50 && this.canScroll) {
+      this.canScroll = false;
+      clearTimeout(this.scrollController);
+      
+      this.scrollController = setTimeout(() => {
+        this.canScroll = true;
+      }, CONFIG.scrollCooldown);
+
+      this.updateSection(delta > 0 ? 1 : -1);
     }
-    else if (curPos < nextPos) {
-      $('.main-content').children().eq(curPos).children().addClass('section--next');
+  }
+
+  handleKeyboard(e) {
+    const outerNav = document.querySelector(SELECTORS.outerNav);
+    if (outerNav?.classList.contains('is-vis')) return;
+
+    if (e.keyCode === 40) { // Down arrow
+      e.preventDefault();
+      this.updateSection(1);
+    } else if (e.keyCode === 38) { // Up arrow
+      e.preventDefault();
+      this.updateSection(-1);
     }
-    else {
-      $('.main-content').children().eq(curPos).children().addClass('section--prev');
+  }
+
+  handleSwipe(e) {
+    this.updateSection(e.type === 'swipeup' ? 1 : -1);
+  }
+
+  handleNavClick(e) {
+    const item = e.currentTarget;
+    if (item.classList.contains('is-active')) return;
+
+    const parent = item.parentElement;
+    const currentActive = parent.querySelector('.is-active');
+    const currentPos = Array.from(parent.children).indexOf(currentActive);
+    const nextPos = Array.from(parent.children).indexOf(item);
+    const lastItem = parent.children.length - 1;
+
+    this.updateNavs(nextPos);
+    this.updateContent(currentPos, nextPos, lastItem);
+  }
+
+  navigateToHire() {
+    const sideNav = document.querySelector(SELECTORS.sideNav);
+    const currentActive = sideNav.querySelector('.is-active');
+    const currentPos = Array.from(sideNav.children).indexOf(currentActive);
+    const lastItem = sideNav.children.length - 1;
+
+    this.updateNavs(lastItem);
+    this.updateContent(currentPos, lastItem, lastItem);
+  }
+
+  updateSection(direction) {
+    const sideNav = document.querySelector(SELECTORS.sideNav);
+    const currentActive = sideNav.querySelector('.is-active');
+    const currentPos = Array.from(sideNav.children).indexOf(currentActive);
+    const lastItem = sideNav.children.length - 1;
+
+    let nextPos;
+
+    if (direction > 0) {
+      nextPos = currentPos !== lastItem ? currentPos + 1 : 0;
+    } else {
+      nextPos = currentPos !== 0 ? currentPos - 1 : lastItem;
     }
 
+    this.updateNavs(nextPos);
+    this.updateContent(currentPos, nextPos, lastItem);
+  }
+
+  updateNavs(nextPos) {
+    document.querySelectorAll(`${SELECTORS.sideNav}, ${SELECTORS.outerNav}`)
+      .forEach(nav => {
+        nav.querySelectorAll('li').forEach(li => li.classList.remove('is-active'));
+        nav.children[nextPos]?.classList.add('is-active');
+      });
+  }
+
+  updateContent(curPos, nextPos, lastItem) {
+    const mainContent = document.querySelector(SELECTORS.mainContent);
+    const sections = mainContent.querySelectorAll(SELECTORS.section);
+
+    // Remove active states
+    sections.forEach(section => {
+      section.classList.remove('section--is-active');
+      section.querySelectorAll('.section').forEach(inner => {
+        inner.classList.remove('section--next', 'section--prev');
+      });
+    });
+
+    // Add active state
+    sections[nextPos]?.classList.add('section--is-active');
+
+    // Handle transitions
+    if ((curPos === lastItem && nextPos === 0) || 
+        (curPos === 0 && nextPos === lastItem)) {
+      // Loop transition - no direction
+    } else if (curPos < nextPos) {
+      sections[curPos]?.querySelector('.section')?.classList.add('section--next');
+    } else {
+      sections[curPos]?.querySelector('.section')?.classList.add('section--prev');
+    }
+
+    // Toggle header CTA
+    const headerCta = document.querySelector(SELECTORS.headerCta);
     if (nextPos !== 0 && nextPos !== lastItem) {
-      $('.header--cta').addClass('is-active');
+      headerCta?.classList.add('is-active');
+    } else {
+      headerCta?.classList.remove('is-active');
     }
-    else {
-      $('.header--cta').removeClass('is-active');
+  }
+}
+
+// ============================================
+// Outer Nav Manager
+// ============================================
+class OuterNavManager {
+  constructor() {
+    this.init();
+  }
+
+  init() {
+    this.bindEvents();
+  }
+
+  bindEvents() {
+    const navToggle = document.querySelector('.header--nav-toggle');
+    const returnBtn = document.querySelector('.outer-nav--return');
+    const outerNavItems = document.querySelectorAll('.outer-nav li');
+
+    navToggle?.addEventListener('click', this.openNav.bind(this));
+    returnBtn?.addEventListener('click', this.closeNav.bind(this));
+    
+    outerNavItems.forEach(item => {
+      item.addEventListener('click', this.closeNav.bind(this));
+    });
+  }
+
+  openNav() {
+    const perspective = document.querySelector('.perspective');
+    const outerNavElements = document.querySelectorAll(
+      '.outer-nav, .outer-nav li, .outer-nav--return'
+    );
+
+    perspective?.classList.add('perspective--modalview');
+    
+    setTimeout(() => {
+      perspective?.classList.add('effect-rotate-left--animate');
+    }, 25);
+
+    outerNavElements.forEach(el => el.classList.add('is-vis'));
+  }
+
+  closeNav() {
+    const perspective = document.querySelector('.perspective');
+    const outerNavElements = document.querySelectorAll(
+      '.outer-nav, .outer-nav li, .outer-nav--return'
+    );
+
+    perspective?.classList.remove('effect-rotate-left--animate');
+    
+    setTimeout(() => {
+      perspective?.classList.remove('perspective--modalview');
+    }, CONFIG.animationDuration);
+
+    outerNavElements.forEach(el => el.classList.remove('is-vis'));
+  }
+}
+
+// ============================================
+// Slider Manager
+// ============================================
+class SliderManager {
+  constructor(sliderElement) {
+    this.slider = sliderElement;
+    this.init();
+  }
+
+  init() {
+    if (!this.slider) return;
+    this.bindEvents();
+  }
+
+  bindEvents() {
+    const prevBtn = this.slider.querySelector('.slider--prev');
+    const nextBtn = this.slider.querySelector('.slider--next');
+
+    prevBtn?.addEventListener('click', () => this.slide('prev'));
+    nextBtn?.addEventListener('click', () => this.slide('next'));
+  }
+
+  async slide(direction) {
+    const items = this.slider.querySelectorAll(SELECTORS.sliderItem);
+    const leftItem = this.slider.querySelector('.slider--item-left');
+    const centerItem = this.slider.querySelector('.slider--item-center');
+    const rightItem = this.slider.querySelector('.slider--item-right');
+
+    const leftPos = Array.from(items).indexOf(leftItem);
+    const centerPos = Array.from(items).indexOf(centerItem);
+    const rightPos = Array.from(items).indexOf(rightItem);
+    const totalItems = items.length;
+
+    // Fade out
+    this.slider.style.opacity = '0';
+
+    await new Promise(resolve => setTimeout(resolve, CONFIG.animationDuration));
+
+    // Update positions
+    if (direction === 'next') {
+      this.slideNext(items, leftPos, centerPos, rightPos, totalItems);
+    } else {
+      this.slidePrev(items, leftPos, centerPos, rightPos, totalItems);
     }
 
+    // Fade in
+    this.slider.style.opacity = '1';
   }
 
-  function outerNav() {
+  slideNext(items, leftPos, centerPos, rightPos, total) {
+    items.forEach(item => item.classList.remove(
+      'slider--item-left', 
+      'slider--item-center', 
+      'slider--item-right'
+    ));
 
-    $('.header--nav-toggle').click(function(){
-
-      $('.perspective').addClass('perspective--modalview');
-      setTimeout(function(){
-        $('.perspective').addClass('effect-rotate-left--animate');
-      }, 25);
-      $('.outer-nav, .outer-nav li, .outer-nav--return').addClass('is-vis');
-
-    });
-
-    $('.outer-nav--return, .outer-nav li').click(function(){
-
-      $('.perspective').removeClass('effect-rotate-left--animate');
-      setTimeout(function(){
-        $('.perspective').removeClass('perspective--modalview');
-      }, 400);
-      $('.outer-nav, .outer-nav li, .outer-nav--return').removeClass('is-vis');
-
-    });
-
+    if (leftPos < total - 1 && centerPos < total - 1 && rightPos < total - 1) {
+      items[leftPos + 1]?.classList.add('slider--item-left');
+      items[centerPos + 1]?.classList.add('slider--item-center');
+      items[rightPos + 1]?.classList.add('slider--item-right');
+    } else if (leftPos === total - 1) {
+      items[0]?.classList.add('slider--item-left');
+      items[centerPos + 1]?.classList.add('slider--item-center');
+      items[rightPos + 1]?.classList.add('slider--item-right');
+    } else if (centerPos === total - 1) {
+      items[leftPos + 1]?.classList.add('slider--item-left');
+      items[0]?.classList.add('slider--item-center');
+      items[rightPos + 1]?.classList.add('slider--item-right');
+    } else {
+      items[leftPos + 1]?.classList.add('slider--item-left');
+      items[centerPos + 1]?.classList.add('slider--item-center');
+      items[0]?.classList.add('slider--item-right');
+    }
   }
 
-  function workSlider() {
+  slidePrev(items, leftPos, centerPos, rightPos, total) {
+    items.forEach(item => item.classList.remove(
+      'slider--item-left', 
+      'slider--item-center', 
+      'slider--item-right'
+    ));
 
-    $('.slider--prev, .slider--next').click(function() {
+    if (leftPos !== 0 && centerPos !== 0 && rightPos !== 0) {
+      items[leftPos - 1]?.classList.add('slider--item-left');
+      items[centerPos - 1]?.classList.add('slider--item-center');
+      items[rightPos - 1]?.classList.add('slider--item-right');
+    } else if (leftPos === 0) {
+      items[total - 1]?.classList.add('slider--item-left');
+      items[centerPos - 1]?.classList.add('slider--item-center');
+      items[rightPos - 1]?.classList.add('slider--item-right');
+    } else if (centerPos === 0) {
+      items[leftPos - 1]?.classList.add('slider--item-left');
+      items[total - 1]?.classList.add('slider--item-center');
+      items[rightPos - 1]?.classList.add('slider--item-right');
+    } else {
+      items[leftPos - 1]?.classList.add('slider--item-left');
+      items[centerPos - 1]?.classList.add('slider--item-center');
+      items[total - 1]?.classList.add('slider--item-right');
+    }
+  }
+}
 
-      var $this = $(this),
-          curLeft = $('.slider').find('.slider--item-left'),
-          curLeftPos = $('.slider').children().index(curLeft),
-          curCenter = $('.slider').find('.slider--item-center'),
-          curCenterPos = $('.slider').children().index(curCenter),
-          curRight = $('.slider').find('.slider--item-right'),
-          curRightPos = $('.slider').children().index(curRight),
-          totalWorks = $('.slider').children().length,
-          $left = $('.slider--item-left'),
-          $center = $('.slider--item-center'),
-          $right = $('.slider--item-right'),
-          $item = $('.slider--item');
-
-      $('.slider').animate({ opacity : 0 }, 400);
-
-      setTimeout(function(){
-
-      if ($this.hasClass('slider--next')) {
-        if (curLeftPos < totalWorks - 1 && curCenterPos < totalWorks - 1 && curRightPos < totalWorks - 1) {
-          $left.removeClass('slider--item-left').next().addClass('slider--item-left');
-          $center.removeClass('slider--item-center').next().addClass('slider--item-center');
-          $right.removeClass('slider--item-right').next().addClass('slider--item-right');
-        }
-        else {
-          if (curLeftPos === totalWorks - 1) {
-            $item.removeClass('slider--item-left').first().addClass('slider--item-left');
-            $center.removeClass('slider--item-center').next().addClass('slider--item-center');
-            $right.removeClass('slider--item-right').next().addClass('slider--item-right');
-          }
-          else if (curCenterPos === totalWorks - 1) {
-            $left.removeClass('slider--item-left').next().addClass('slider--item-left');
-            $item.removeClass('slider--item-center').first().addClass('slider--item-center');
-            $right.removeClass('slider--item-right').next().addClass('slider--item-right');
-          }
-          else {
-            $left.removeClass('slider--item-left').next().addClass('slider--item-left');
-            $center.removeClass('slider--item-center').next().addClass('slider--item-center');
-            $item.removeClass('slider--item-right').first().addClass('slider--item-right');
-          }
-        }
-      }
-      else {
-        if (curLeftPos !== 0 && curCenterPos !== 0 && curRightPos !== 0) {
-          $left.removeClass('slider--item-left').prev().addClass('slider--item-left');
-          $center.removeClass('slider--item-center').prev().addClass('slider--item-center');
-          $right.removeClass('slider--item-right').prev().addClass('slider--item-right');
-        }
-        else {
-          if (curLeftPos === 0) {
-            $item.removeClass('slider--item-left').last().addClass('slider--item-left');
-            $center.removeClass('slider--item-center').prev().addClass('slider--item-center');
-            $right.removeClass('slider--item-right').prev().addClass('slider--item-right');
-          }
-          else if (curCenterPos === 0) {
-            $left.removeClass('slider--item-left').prev().addClass('slider--item-left');
-            $item.removeClass('slider--item-center').last().addClass('slider--item-center');
-            $right.removeClass('slider--item-right').prev().addClass('slider--item-right');
-          }
-          else {
-            $left.removeClass('slider--item-left').prev().addClass('slider--item-left');
-            $center.removeClass('slider--item-center').prev().addClass('slider--item-center');
-            $item.removeClass('slider--item-right').last().addClass('slider--item-right');
-          }
-        }
-      }
-
-    }, 400);
-
-    $('.slider').animate({ opacity : 1 }, 400);
-
-    });
-
+// ============================================
+// Form Manager
+// ============================================
+class FormManager {
+  constructor() {
+    this.init();
   }
 
-  function transitionLabels() {
-
-    $('.work-request--information input').focusout(function(){
-
-      var textVal = $(this).val();
-
-      if (textVal === "") {
-        $(this).removeClass('has-value');
-      }
-      else {
-        $(this).addClass('has-value');
-      }
-
-      // correct mobile device window position
-      window.scrollTo(0, 0);
-
-    });
-
+  init() {
+    this.bindEvents();
   }
 
-  outerNav();
-  workSlider();
-  transitionLabels();
+  bindEvents() {
+    const inputs = document.querySelectorAll(SELECTORS.workRequestInput);
+    
+    inputs.forEach(input => {
+      input.addEventListener('blur', this.handleInputBlur.bind(this));
+      input.addEventListener('focus', this.handleInputFocus.bind(this));
+    });
+  }
 
-});
+  handleInputBlur(e) {
+    const input = e.target;
+    
+    if (input.value === '') {
+      input.classList.remove('has-value');
+    } else {
+      input.classList.add('has-value');
+    }
+
+    // Prevent mobile keyboard issues
+    window.scrollTo(0, 0);
+  }
+
+  handleInputFocus(e) {
+    // Add focus state if needed
+  }
+}
+
+// ============================================
+// App Initialization
+// ============================================
+class App {
+  constructor() {
+    this.init();
+  }
+
+  init() {
+    // Wait for DOM to be ready
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', () => this.initializeApp());
+    } else {
+      this.initializeApp();
+    }
+  }
+
+  initializeApp() {
+    // Initialize all managers
+    this.navigation = new NavigationManager();
+    this.outerNav = new OuterNavManager();
+    this.form = new FormManager();
+    
+    // Initialize sliders
+    document.querySelectorAll('.work--lockup').forEach(lockup => {
+      new SliderManager(lockup);
+    });
+
+    // Log initialization
+    console.log('🚀 App initialized');
+  }
+}
+
+// Start the application
+new App();

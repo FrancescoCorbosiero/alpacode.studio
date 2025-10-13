@@ -1,0 +1,40 @@
+{
+  "name": "global-portfolio",
+  "version": "2.0.0",
+  "description": "Modern HTML5 portfolio template",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "lint": "eslint . --ext .js",
+    "lint:fix": "eslint . --ext .js --fix",
+    "format": "prettier --write \"**/*.{js,css,html,json}\"",
+    "test": "vitest",
+    "test:ui": "vitest --ui",
+    "analyze": "vite-bundle-visualizer"
+  },
+  "devDependencies": {
+    "@types/hammerjs": "^2.0.45",
+    "autoprefixer": "^10.4.21",
+    "cssnano": "^6.1.2",
+    "eslint": "^8.57.1",
+    "eslint-config-prettier": "^9.1.0",
+    "prettier": "^3.6.2",
+    "rollup-plugin-visualizer": "^5.12.0",
+    "terser": "^5.26.0",
+    "vite": "^5.0.10",
+    "vite-imagetools": "^6.2.9",
+    "vite-plugin-pwa": "^0.17.5",
+    "vitest": "^1.1.0"
+  },
+  "dependencies": {
+    "hammerjs": "^2.0.8"
+  },
+  "browserslist": [
+    "> 0.5%",
+    "last 2 versions",
+    "not dead",
+    "not IE 11"
+  ]
+}
